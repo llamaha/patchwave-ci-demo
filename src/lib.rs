@@ -17,12 +17,18 @@ mod tests {
     }
 
     /// Demo-only "force a failure" toggle so we can show the red
-    /// path without editing source. Set `FORCE_FAIL=1` in the
-    /// GitHub Actions workflow env to make CI go red.
+    /// path without editing source. Set the `FORCE_FAIL` repo
+    /// variable to any non-empty value (e.g. `1`) and the workflow
+    /// will inject it into the test env.
+    ///
+    /// `is_ok()` is *not* a safe gate here: GitHub Actions expands
+    /// `${{ vars.UNSET }}` to `""`, and `env:` then sets the var
+    /// to an empty string, which `is_ok()` would treat as present.
     #[test]
     fn force_fail_when_env_set() {
-        if std::env::var("FORCE_FAIL").is_ok() {
-            panic!("FORCE_FAIL=1 — failing on purpose for demo");
+        let force = std::env::var("FORCE_FAIL").unwrap_or_default();
+        if !force.is_empty() {
+            panic!("FORCE_FAIL={force} — failing on purpose for demo");
         }
     }
 }
