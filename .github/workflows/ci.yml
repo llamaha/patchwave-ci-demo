@@ -1,0 +1,44 @@
+name: Patchwave CI
+
+# Triggered by patchwave POSTing to GitHub's repository_dispatch API
+# when a tag is created on the linked patchwave repo. The custom
+# event_type "atomic-tag" matches what `kind = github_actions`
+# webhooks send.
+on:
+  repository_dispatch:
+    types: [atomic-tag]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Show patchwave trigger payload
+        run: |
+          echo "Tag:    ${{ github.event.client_payload.tag }}"
+          echo "Repo:   ${{ github.event.client_payload.owner }}/${{ github.event.client_payload.repo }}"
+          echo "State:  ${{ github.event.client_payload.state }}"
+          echo "Cback:  ${{ github.event.client_payload.callback_url }}"
+
+      - uses: actions/checkout@v4
+
+      - name: Cargo test
+        # Force-fail demo: set FORCE_FAIL=1 via repo Variables to
+        # exercise the red path without editing source.
+        env:
+          FORCE_FAIL: ${{ vars.FORCE_FAIL }}
+        run: cargo test --quiet
+
+      - name: Report result back to patchwave
+        # `if: always()` so we report fail/pass either way.
+        if: always() && github.event.client_payload.callback_url != ''
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            STATUS=pass
+          else
+            STATUS=fail
+          fi
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -fsS -X POST "${{ github.event.client_payload.callback_url }}" \
+               -H "Content-Type: application/json" \
+               -d "{\"status\":\"$STATUS\",\"details\":{\"run_url\":\"$RUN_URL\",\"tag\":\"${{ github.event.client_payload.tag }}\"}}"
